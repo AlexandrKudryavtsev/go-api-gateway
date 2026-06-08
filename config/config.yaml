@@ -17,3 +17,20 @@ backends:
   - name: "orders-service"
     url: "http://localhost:9002"
     health_path: "/health"
+
+routes:
+  - path_prefix: "/api/users"
+    backend: "users-service"
+    strip_prefix: "/api/users"
+    auth_required: true
+    rate_limit:
+      enabled: true
+      requests_per_minute: 100
+
+  - path_prefix: "/api/orders"
+    backend: "orders-service"
+    strip_prefix: "/api/orders"
+    auth_required: true
+    rate_limit:
+      enabled: true
+      requests_per_minute: 50

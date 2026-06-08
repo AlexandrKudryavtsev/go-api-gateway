@@ -9,6 +9,7 @@ import (
 
 	"github.com/AlexandrKudryavtsev/go-api-gateway/config"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/backends"
+	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/router"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/pkg/httpserver"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/pkg/logger"
 )
@@ -31,7 +32,27 @@ func Run(cfg *config.Config) error {
 		)
 	}
 
+	router, err := router.New(cfg.Routes, registry)
+	if err != nil {
+		log.Error("failed create router", "error", err)
+		return fmt.Errorf("failed create router: %w", err)
+	}
+
+	log.Info("create router")
+
 	mux := http.NewServeMux()
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		route, ok := router.Match(r.URL.Path)
+
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+
+		route.Backend.Proxy.ServeHTTP(w, r)
+	})
+
 	httpServer := httpserver.New(
 		mux,
 		httpserver.Port(cfg.Server.Port),

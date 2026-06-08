@@ -14,6 +14,7 @@ type Config struct {
 	Server   ServerConfig    `yaml:"server"`
 	Logger   logger.Config   `yaml:"logger"`
 	Backends []BackendConfig `yaml:"backends"`
+	Routes   []RouteConfig   `yaml:"routes"`
 }
 
 type ServerConfig struct {
@@ -28,6 +29,19 @@ type BackendConfig struct {
 	Name       string `yaml:"name"`
 	URL        string `yaml:"url"`
 	HealthPath string `yaml:"health_path"`
+}
+
+type RouteConfig struct {
+	PathPrefix   string         `yaml:"path_prefix"`
+	Backend      string         `yaml:"backend"`
+	StripPrefix  string         `yaml:"strip_prefix"`
+	AuthRequired bool           `yaml:"auth_required"`
+	RateLimit    RouteRateLimit `yaml:"rate_limit"`
+}
+
+type RouteRateLimit struct {
+	Enabled           bool `yaml:"enabled"`
+	RequestsPerMinute int  `yaml:"requests_per_minute"`
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -84,9 +98,9 @@ func (c Config) Validate() error {
 		return fmt.Errorf("invalid logger level")
 	}
 
-	// services
+	// backends
 	if len(c.Backends) <= 0 {
-		return fmt.Errorf("empty services")
+		return fmt.Errorf("empty backends")
 	}
 
 	seen := make(map[string]struct{}, len(c.Backends))
@@ -109,6 +123,40 @@ func (c Config) Validate() error {
 			return fmt.Errorf("backend %d: duplicate name", i)
 		}
 		seen[name] = struct{}{}
+	}
+
+	// routes
+	if len(c.Routes) <= 0 {
+		return fmt.Errorf("empty routes")
+	}
+
+	seenRoutes := make(map[string]struct{}, len(c.Routes))
+
+	for i, route := range c.Routes {
+		pathPrefix := strings.TrimSpace(route.PathPrefix)
+		stripPrefix := strings.TrimSpace(route.StripPrefix)
+		backend := strings.TrimSpace(route.Backend)
+
+		if pathPrefix == "" || !strings.HasPrefix(pathPrefix, "/") {
+			return fmt.Errorf("route %d: invalid path prefix", i)
+		}
+		if _, ok := seenRoutes[pathPrefix]; ok {
+			return fmt.Errorf("route %d: duplicate path prefix %v", i, pathPrefix)
+		}
+		seenRoutes[pathPrefix] = struct{}{}
+
+		if stripPrefix != "" && !strings.HasPrefix(stripPrefix, "/") {
+			return fmt.Errorf("route %d: invalid strip prefix", i)
+		}
+		if backend == "" {
+			return fmt.Errorf("route %d: invalid backend", i)
+		}
+		if _, ok := seen[backend]; !ok {
+			return fmt.Errorf("route %d: backend not exist", i)
+		}
+		if route.RateLimit.Enabled && route.RateLimit.RequestsPerMinute <= 0 {
+			return fmt.Errorf("route %d: invalid request per minute", i)
+		}
 	}
 
 	return nil
