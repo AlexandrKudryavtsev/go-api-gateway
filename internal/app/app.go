@@ -1,18 +1,35 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/AlexandrKudryavtsev/go-api-gateway/config"
+	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/backends"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/pkg/httpserver"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/pkg/logger"
 )
 
 func Run(cfg *config.Config) error {
 	log := logger.New(cfg.Logger)
+
+	registry, err := backends.NewRegistry(cfg.Backends)
+	if err != nil {
+		log.Error("failed create backend registry", "error", err)
+		return fmt.Errorf("failed create backend registry: %w", err)
+	}
+
+	log.Info("create backend registry")
+	for _, backend := range registry.All() {
+		log.Info("backend registered",
+			"name", backend.Name,
+			"url", backend.URL.String(),
+			"health_path", backend.HealthPath,
+		)
+	}
 
 	mux := http.NewServeMux()
 	httpServer := httpserver.New(

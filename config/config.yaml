@@ -9,3 +9,11 @@ logger:
   format: "text"
   level: "debug"
   add_source: false
+
+backends:
+  - name: "users-service"
+    url: "http://localhost:9001"
+    health_path: "/health"
+  - name: "orders-service"
+    url: "http://localhost:9002"
+    health_path: "/health"

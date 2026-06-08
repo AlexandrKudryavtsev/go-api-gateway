@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 
@@ -10,8 +11,9 @@ import (
 )
 
 type Config struct {
-	Server ServerConfig  `yaml:"server"`
-	Logger logger.Config `yaml:"logger"`
+	Server   ServerConfig    `yaml:"server"`
+	Logger   logger.Config   `yaml:"logger"`
+	Backends []BackendConfig `yaml:"backends"`
 }
 
 type ServerConfig struct {
@@ -20,6 +22,12 @@ type ServerConfig struct {
 	WriteTimeout    Duration `yaml:"write_timeout"`
 	IdleTimeout     Duration `yaml:"idle_timeout"`
 	ShutdownTimeout Duration `yaml:"shutdown_timeout"`
+}
+
+type BackendConfig struct {
+	Name       string `yaml:"name"`
+	URL        string `yaml:"url"`
+	HealthPath string `yaml:"health_path"`
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -37,7 +45,18 @@ func LoadConfig(path string) (*Config, error) {
 	return &cfg, nil
 }
 
+func isValidURL(row string) bool {
+	u, err := url.Parse(row)
+
+	if err != nil {
+		return false
+	}
+
+	return u.Scheme != "" && u.Host != "" && (u.Scheme == "http" || u.Scheme == "https")
+}
+
 func (c Config) Validate() error {
+	// server
 	if c.Server.Port <= 0 || c.Server.Port > 65535 {
 		return fmt.Errorf("invalid server port")
 	}
@@ -54,14 +73,42 @@ func (c Config) Validate() error {
 		return fmt.Errorf("invalid shutdown timeout")
 	}
 
-	if c.Logger.Format != "json" && c.Logger.Format != "text" {
+	// logger
+	format := strings.ToLower(strings.TrimSpace(string(c.Logger.Format)))
+	if format != "json" && format != "text" {
 		return fmt.Errorf("invalid logger format")
 	}
-
 	switch strings.ToLower(strings.TrimSpace(c.Logger.Level)) {
 	case "debug", "info", "warn", "warning", "error":
 	default:
 		return fmt.Errorf("invalid logger level")
+	}
+
+	// services
+	if len(c.Backends) <= 0 {
+		return fmt.Errorf("empty services")
+	}
+
+	seen := make(map[string]struct{}, len(c.Backends))
+
+	for i, backend := range c.Backends {
+		name := strings.TrimSpace(backend.Name)
+		backendURL := strings.TrimSpace(backend.URL)
+		healthPath := strings.TrimSpace(backend.HealthPath)
+
+		if !isValidURL(backendURL) {
+			return fmt.Errorf("backend %d: invalid url", i)
+		}
+		if name == "" {
+			return fmt.Errorf("backend %d: invalid name", i)
+		}
+		if healthPath == "" || !strings.HasPrefix(healthPath, "/") {
+			return fmt.Errorf("backend %d: invalid health_path", i)
+		}
+		if _, ok := seen[name]; ok {
+			return fmt.Errorf("backend %d: duplicate name", i)
+		}
+		seen[name] = struct{}{}
 	}
 
 	return nil
