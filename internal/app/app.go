@@ -7,6 +7,7 @@ import (
 	"syscall"
 
 	"github.com/AlexandrKudryavtsev/go-api-gateway/config"
+	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/auth"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/backends"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/gateway"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/router"
@@ -39,7 +40,10 @@ func Run(cfg *config.Config) error {
 	}
 	log.Info("create router")
 
-	gate := gateway.New(router)
+	auth := auth.New(cfg.Auth)
+	log.Info("create auth")
+
+	gate := gateway.New(router, auth)
 	log.Info("create gateway")
 
 	httpServer := httpserver.New(

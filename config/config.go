@@ -15,6 +15,7 @@ type Config struct {
 	Logger   logger.Config   `yaml:"logger"`
 	Backends []BackendConfig `yaml:"backends"`
 	Routes   []RouteConfig   `yaml:"routes"`
+	Auth     AuthConfig      `yaml:"auth"`
 }
 
 type ServerConfig struct {
@@ -42,6 +43,19 @@ type RouteConfig struct {
 type RouteRateLimit struct {
 	Enabled           bool `yaml:"enabled"`
 	RequestsPerMinute int  `yaml:"requests_per_minute"`
+}
+
+type AuthType string
+
+const (
+	AuthAPIKey AuthType = "api_key"
+)
+
+type AuthConfig struct {
+	Enabled bool     `yaml:"enabled"`
+	Type    AuthType `yaml:"type"`
+	Header  string   `yaml:"header"`
+	Keys    []string `yaml:"keys"`
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -159,5 +173,37 @@ func (c Config) Validate() error {
 		}
 	}
 
+	// auth
+	if c.Auth.Enabled {
+		header := strings.TrimSpace(c.Auth.Header)
+
+		if header == "" {
+			return fmt.Errorf("invalid auth header")
+		}
+
+		switch c.Auth.Type {
+		case AuthAPIKey:
+		default:
+			return fmt.Errorf("invalid auth type")
+		}
+
+		if len(c.Auth.Keys) <= 0 {
+			return fmt.Errorf("empty auth keys")
+		}
+
+		seenKey := make(map[string]struct{}, len(c.Auth.Keys))
+		for i, key := range c.Auth.Keys {
+			key := strings.TrimSpace(key)
+
+			if key == "" {
+				return fmt.Errorf("key %d: invalid key", i)
+			}
+			if _, ok := seenKey[key]; ok {
+				return fmt.Errorf("key %d: duplicate key", i)
+			}
+
+			seenKey[key] = struct{}{}
+		}
+	}
 	return nil
 }

@@ -34,3 +34,11 @@ routes:
     rate_limit:
       enabled: true
       requests_per_minute: 50
+
+auth:
+  enabled: true
+  type: "api_key"
+  header: "X-API-Key"
+  keys:
+    - "dev-key-1"
+    - "dev-key-2"
