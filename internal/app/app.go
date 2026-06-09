@@ -10,6 +10,7 @@ import (
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/auth"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/backends"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/gateway"
+	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/ratelimiter"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/router"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/pkg/httpserver"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/pkg/logger"
@@ -43,7 +44,10 @@ func Run(cfg *config.Config) error {
 	auth := auth.New(cfg.Auth)
 	log.Info("create auth")
 
-	gate := gateway.New(router, auth)
+	limiter := ratelimiter.New()
+	log.Info("create limiter")
+
+	gate := gateway.New(router, auth, limiter)
 	log.Info("create gateway")
 
 	httpServer := httpserver.New(

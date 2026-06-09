@@ -27,12 +27,16 @@ func New(cfg config.AuthConfig) *Auth {
 	}
 }
 
+func (a *Auth) APIKey(r *http.Request) string {
+	return r.Header.Get(a.header)
+}
+
 func (a *Auth) Authorize(r *http.Request) bool {
 	if !a.enabled {
 		return true
 	}
 
-	key := r.Header.Get(a.header)
+	key := a.APIKey(r)
 	if key == "" {
 		return false
 	}

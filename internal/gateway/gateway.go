@@ -1,22 +1,26 @@
 package gateway
 
 import (
+	"net"
 	"net/http"
 	"strings"
 
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/auth"
+	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/ratelimiter"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/router"
 )
 
 type Gateway struct {
-	router *router.Router
-	auth   *auth.Auth
+	router  *router.Router
+	auth    *auth.Auth
+	limiter *ratelimiter.Limiter
 }
 
-func New(router *router.Router, auth *auth.Auth) *Gateway {
+func New(router *router.Router, auth *auth.Auth, limiter *ratelimiter.Limiter) *Gateway {
 	return &Gateway{
-		router: router,
-		auth:   auth,
+		router:  router,
+		auth:    auth,
+		limiter: limiter,
 	}
 }
 
@@ -30,6 +34,27 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if route.AuthRequired && !g.auth.Authorize(r) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
+	}
+
+	if route.RateLimit.Enabled {
+		key := g.auth.APIKey(r)
+
+		if key == "" {
+			addr := r.RemoteAddr
+			host, _, err := net.SplitHostPort(addr)
+			if err == nil {
+				key = host
+			} else {
+				key = addr
+			}
+		}
+
+		allow := g.limiter.Allow(route.PathPrefix, key, route.RateLimit.RequestsPerMinute)
+
+		if !allow {
+			http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
+			return
+		}
 	}
 
 	proxyReq := r.Clone(r.Context())
