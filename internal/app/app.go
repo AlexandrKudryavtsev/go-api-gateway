@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/signal"
@@ -10,6 +11,7 @@ import (
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/auth"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/backends"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/gateway"
+	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/healthchecker"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/ratelimiter"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/internal/router"
 	"github.com/AlexandrKudryavtsev/go-api-gateway/pkg/httpserver"
@@ -50,6 +52,13 @@ func Run(cfg *config.Config) error {
 	gate := gateway.New(router, auth, limiter)
 	log.Info("create gateway")
 
+	checker := healthchecker.New(registry)
+
+	checkerContext, cancelCheckContext := context.WithCancel(context.Background())
+	defer cancelCheckContext()
+
+	go checker.Start(checkerContext)
+
 	httpServer := httpserver.New(
 		gate,
 		httpserver.Port(cfg.Server.Port),
@@ -68,6 +77,8 @@ func Run(cfg *config.Config) error {
 
 	select {
 	case err, ok := <-httpServer.Notify():
+		cancelCheckContext()
+
 		if ok && err != nil {
 			log.Error("http server", "error", err)
 			return err
@@ -80,8 +91,9 @@ func Run(cfg *config.Config) error {
 			log.Error("http server shutdown", "error", err)
 			return err
 		}
-
 		log.Info("http server stopped")
+
+		cancelCheckContext()
 	}
 
 	return nil

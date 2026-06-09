@@ -24,7 +24,7 @@ func New(router *router.Router, auth *auth.Auth, limiter *ratelimiter.Limiter) *
 	}
 }
 
-func (g *Gateway) clientIP(r *http.Request) string {
+func (g *Gateway) clientID(r *http.Request) string {
 	key := g.auth.APIKey(r)
 
 	if key == "" {
@@ -53,7 +53,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if route.RateLimit.Enabled {
-		key := g.clientIP(r)
+		key := g.clientID(r)
 
 		allow := g.limiter.Allow(route.PathPrefix, key, route.RateLimit.RequestsPerMinute)
 
@@ -61,6 +61,11 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
 			return
 		}
+	}
+
+	if !route.Backend.IsHealthy() {
+		http.Error(w, "Service Unavailable", http.StatusServiceUnavailable)
+		return
 	}
 
 	proxyReq := r.Clone(r.Context())
