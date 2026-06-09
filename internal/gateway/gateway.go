@@ -24,6 +24,22 @@ func New(router *router.Router, auth *auth.Auth, limiter *ratelimiter.Limiter) *
 	}
 }
 
+func (g *Gateway) clientIP(r *http.Request) string {
+	key := g.auth.APIKey(r)
+
+	if key == "" {
+		addr := r.RemoteAddr
+		host, _, err := net.SplitHostPort(addr)
+		if err == nil {
+			key = host
+		} else {
+			key = addr
+		}
+	}
+
+	return key
+}
+
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	route, ok := g.router.Match(r.URL.Path)
 	if !ok {
@@ -37,17 +53,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if route.RateLimit.Enabled {
-		key := g.auth.APIKey(r)
-
-		if key == "" {
-			addr := r.RemoteAddr
-			host, _, err := net.SplitHostPort(addr)
-			if err == nil {
-				key = host
-			} else {
-				key = addr
-			}
-		}
+		key := g.clientIP(r)
 
 		allow := g.limiter.Allow(route.PathPrefix, key, route.RateLimit.RequestsPerMinute)
 
