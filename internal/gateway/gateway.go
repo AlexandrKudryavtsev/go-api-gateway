@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -14,13 +15,15 @@ type Gateway struct {
 	router  *router.Router
 	auth    *auth.Auth
 	limiter *ratelimiter.Limiter
+	log     *slog.Logger
 }
 
-func New(router *router.Router, auth *auth.Auth, limiter *ratelimiter.Limiter) *Gateway {
+func New(router *router.Router, auth *auth.Auth, limiter *ratelimiter.Limiter, log *slog.Logger) *Gateway {
 	return &Gateway{
 		router:  router,
 		auth:    auth,
 		limiter: limiter,
+		log:     log,
 	}
 }
 
@@ -48,6 +51,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if route.AuthRequired && !g.auth.Authorize(r) {
+		g.log.Info("request unauthorized", "path", r.URL.Path, "route", route.PathPrefix)
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -58,12 +62,14 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		allow := g.limiter.Allow(route.PathPrefix, key, route.RateLimit.RequestsPerMinute)
 
 		if !allow {
+			g.log.Info("rate limit exceeded", "path", r.URL.Path, "route", route.PathPrefix)
 			http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
 			return
 		}
 	}
 
 	if !route.Backend.IsHealthy() {
+		g.log.Info("backend unavailable", "path", r.URL.Path, "route", route.PathPrefix, "backend", route.Backend.Name)
 		http.Error(w, "Service Unavailable", http.StatusServiceUnavailable)
 		return
 	}

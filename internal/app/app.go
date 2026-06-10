@@ -21,7 +21,7 @@ import (
 func Run(cfg *config.Config) error {
 	log := logger.New(cfg.Logger)
 
-	registry, err := backends.NewRegistry(cfg.Backends)
+	registry, err := backends.NewRegistry(cfg.Backends, log)
 	if err != nil {
 		log.Error("failed create backend registry", "error", err)
 		return fmt.Errorf("failed create backend registry: %w", err)
@@ -49,10 +49,10 @@ func Run(cfg *config.Config) error {
 	limiter := ratelimiter.New()
 	log.Info("create limiter")
 
-	gate := gateway.New(router, auth, limiter)
+	gate := gateway.New(router, auth, limiter, log)
 	log.Info("create gateway")
 
-	checker := healthchecker.New(registry)
+	checker := healthchecker.New(registry, log)
 
 	checkerContext, cancelCheckContext := context.WithCancel(context.Background())
 	defer cancelCheckContext()

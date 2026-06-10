@@ -2,6 +2,7 @@ package backends
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -14,7 +15,7 @@ type Registry struct {
 	backends map[string]*Backend
 }
 
-func NewRegistry(cfg []config.BackendConfig) (*Registry, error) {
+func NewRegistry(cfg []config.BackendConfig, log *slog.Logger) (*Registry, error) {
 	backends := make(map[string]*Backend, len(cfg))
 
 	for i, backend := range cfg {
@@ -47,6 +48,7 @@ func NewRegistry(cfg []config.BackendConfig) (*Registry, error) {
 		b.Proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 			b.SetHealthy(false)
 
+			log.Error("bad gateway", "error", err)
 			http.Error(w, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
 		}
 

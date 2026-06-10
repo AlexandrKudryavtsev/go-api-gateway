@@ -37,7 +37,6 @@ func (l *Limiter) Allow(routeID, client string, limit int) bool {
 			Count:       1,
 			WindowStart: now,
 		}
-
 		return true
 	}
 
