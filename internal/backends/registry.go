@@ -2,6 +2,7 @@ package backends
 
 import (
 	"fmt"
+	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"strings"
@@ -36,12 +37,20 @@ func NewRegistry(cfg []config.BackendConfig) (*Registry, error) {
 			return nil, fmt.Errorf("backend %v: invalid url", name)
 		}
 
-		backends[name] = &Backend{
+		b := &Backend{
 			Name:       name,
 			HealthPath: healthPath,
 			URL:        u,
 			Proxy:      httputil.NewSingleHostReverseProxy(u),
 		}
+
+		b.Proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+			b.SetHealthy(false)
+
+			http.Error(w, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
+		}
+
+		backends[name] = b
 	}
 
 	return &Registry{
